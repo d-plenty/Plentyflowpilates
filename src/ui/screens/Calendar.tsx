@@ -8,6 +8,7 @@ import {
   addDays, bringInShifts, clock, dateOf, dayName, fromTemplate, hoursText, icsText, laidOut, liveSlots, minutesOf, minutesWorked, money, monthEnd, monthStart,
   niceDate, rateFor, removeShift, removeTemplate, repeatWeekly, rosterText, saveShift, saveTemplate, shiftOf, shiftSpan, shiftsBetween, shiftsFromIcs, shiftsOn,
   slotEnd, slotTitle, studioName, templatesFor, timeOf, timesheetText, today, totals, weekStart,
+  roomForRepeats,
 } from '../../lib/calendar';
 import { nowIso, uid } from '../../lib/clean';
 import { giveFile } from '../../lib/storage';
@@ -146,6 +147,7 @@ export function ShiftCard({ shift: s, withDate }: { shift: Shift; withDate?: boo
                 {k.cover ? <span className="tag sun">Covering {k.cover}</span> : null}
                 {k.taughtAt ? <span className="tag acc">Taught</span> : null}
                 {!flow && !off ? <button type="button" className="link" onClick={() => nav.go({ name: 'new', shiftId: s.id, slotId: k.id }, 'classes')}>Plan a flow</button> : null}
+                {k.room ? <span className="tiny">The room: {k.room.slice(0, 60)}{k.room.length > 60 ? '…' : ''}</span> : null}
                 {k.note ? <span className="tiny">📝 {k.note.slice(0, 60)}{k.note.length > 60 ? '…' : ''}</span> : null}
               </span>
             </span>
@@ -265,6 +267,8 @@ export function ShiftScreen({ id, date, template }: { id: string; date?: string;
               <button type="button" className="btn sm" onClick={async () => { if (await needSaved()) nav.go({ name: 'share', part: 'import', shiftId: s.id, slotId: k.id }); }}><Icon name="download" size={16} />Bring in their flow</button>
             </> : null}
             <Row title="Cancelled" sub="Stays on the calendar, out of your hours" right={<Switch on={!!k.cancelled} onChange={(on) => slot(k.id, (y) => { if (on) y.cancelled = true; else delete y.cancelled; })} label={`Class ${i + 1} cancelled`} />} />
+            <Field label="About the room" hint="For the class as a whole, like “two knees, one pregnancy”. Shows in Play and in the flow. Keep names out of it."><textarea rows={2} maxLength={300} value={k.room || ''} onChange={(e) => slot(k.id, (y) => { if (e.target.value) y.room = e.target.value; else delete y.room; }, true)} /></Field>
+            {s.repeatId ? <button type="button" className="btn sm ghost" onClick={async () => { if (!(await needSaved())) return; const n = roomForRepeats(s.id, k.id); toast(n ? `Copied to ${n} week${n === 1 ? '' : 's'} after this.` : 'The weeks after already say the same.'); }}>Use for the weeks after</button> : null}
             <Field label="Notes after class" hint="For next time, like “springs too heavy on footwork”."><textarea rows={2} maxLength={1000} value={k.note || ''} onChange={(e) => slot(k.id, (y) => { if (e.target.value) y.note = e.target.value; else delete y.note; }, true)} /></Field>
             {flow && !k.cancelled ? <div className="row wrap" style={{ gap: 8 }}>
               <button type="button" className="btn sm" onClick={async () => { if (await needSaved()) startPlay(flow, { shiftId: s.id, slotId: k.id, studioId: s.studioId }); }}><Icon name="play" size={14} fill />Play</button>

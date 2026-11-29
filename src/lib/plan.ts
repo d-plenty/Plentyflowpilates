@@ -113,3 +113,41 @@ export function propsTally(plan: ClassPlan): { id: string; label: string; blocks
   const setup = studioOf(plan.studioId).setup;
   return [...count.entries()].map(([id, blocks]) => ({ id, blocks, count: Math.max(1, whole.get(id) || 0), whole: whole.has(id), label: extra.get(id) || propLabel(setup, id) })).sort((a, b) => Number(b.whole) - Number(a.whole) || b.blocks - a.blocks || a.label.localeCompare(b.label));
 }
+
+// ---- next week's version (0.8.0): the same flow, one step on.
+/** "Core flow" → "Core flow · week 2"; "Core flow · week 2" → "Core flow · week 3". */
+export function nextWeekTitle(title: string): string {
+  const m = /^(.*?)\s*·\s*week\s+(\d+)\s*$/i.exec(title);
+  return (m ? `${m[1]} · week ${Number(m[2]) + 1}` : `${title} · week 2`).slice(0, 120);
+}
+/** A copy of the flow with each movement's first harder option swapped in. What it was becomes an
+ *  easier option, so nothing is lost. A harder option of the teacher's own words, not one of the
+ *  movement's library versions, becomes a layer for everyone. Returns the copy and how many changed. */
+export function nextWeekOf(plan: ClassPlan, nameOf: (item: Item) => string): { plan: ClassPlan; swapped: number } {
+  const copy: ClassPlan = { ...structuredClone(plan), id: uid('c'), title: nextWeekTitle(plan.title), createdAt: nowIso(), updatedAt: nowIso() };
+  delete copy.fav; delete copy.from; delete copy.ticks; delete copy.reviews;
+  const lib = library().map;
+  let swapped = 0;
+  for (const seg of copy.segments) for (const item of seg.items) {
+    if (item.pause) continue;
+    const opts = item.options || [];
+    const k = opts.findIndex((o) => o.kind === 'progression' || o.kind === 'harder');
+    if (k < 0) continue;
+    const up = opts[k];
+    const rest = opts.filter((_, j) => j !== k);
+    const mv = item.slug ? lib[item.slug] : undefined;
+    const isVersion = !!mv && (mv.variations || []).some((v) => v.name === up.title);
+    if (isVersion) {
+      const was = { id: uid('o'), kind: 'regression', title: item.variation || nameOf(item), ...(item.load?.springs?.length ? { springs: [...item.load.springs] } : {}) };
+      item.variation = up.title;
+      if (up.springs?.length) item.load = { springs: [...up.springs] };
+      item.options = [was, ...rest].slice(0, 8);
+    } else {
+      item.layers = [...(item.layers || []), { text: up.title }].slice(0, 6);
+      if (rest.length) item.options = rest; else delete item.options;
+    }
+    swapped++;
+  }
+  copy.segments = cleanSegments(copy.segments);
+  return { plan: copy, swapped };
+}

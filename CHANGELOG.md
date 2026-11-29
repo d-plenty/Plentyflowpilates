@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.8.0
+
+Keeping time in Play, a class sheet to print, a nudge for variety, next week's version of a flow,
+notes about the room, and a note after class. Everything from 0.7.0 comes across. Update every
+device that syncs: a device still on 0.7.0 drops room notes, after-class notes and the record of
+which movements were taught from what it syncs back.
+
+**Play**
+
+- A chime and a buzz at 30 seconds left (on movements a minute or longer) and when time's up.
+  Settings → Teaching: Buzz is on to start, Chime is off. The chime plays over music instead of
+  stopping it; the iPhone's silent switch mutes it, but not the buzz.
+- After Finish: How did it go? What worked and what to change, or Skip. The note shows at the top
+  of the flow next time, until you tap Got it.
+- The room note shows at the top when the class is started from the calendar, or when the flow
+  is planned for today.
+
+**Flows**
+
+- Class sheet to print (in a flow's Settings, and on the run sheet): one A4 page with the parts
+  and their minutes, numbered movements, reps, springs as coloured dots (and "/" before the second
+  option), blocks, easier and harder options, layers, notes, props and the room. A long flow gets
+  slightly smaller type to fit; a very long one runs on to a second page. It opens the share sheet:
+  Print, or Save to Files.
+- Variety: a movement taught at the flow's studio in 3 of the last 4 weeks gets a "Taught a lot
+  lately" tag. Ideas (in the flow, or on the Checks page) lists them with up to three from the
+  same section not taught there in 8 weeks, favourites first. Swap puts one in its place; Undo
+  puts it back. Teaching the flow today doesn't count against itself.
+- Make next week's version (in a flow's Settings): a copy named "· week 2" (then week 3…). Each
+  movement's first harder option is swapped in, and what it was becomes an easier option. A harder
+  option in your own words becomes a layer for everyone. Reviews and ticks don't come along.
+- Fixed: the Reorder button ran off the right-hand side on a phone.
+
+**Calendar**
+
+- About the room: a note on a class for the class as a whole ("two knees, one pregnancy"). It
+  shows on the calendar, in the flow, in Play and on the class sheet. Repeating a shift weekly
+  carries it on, and Use for the weeks after copies a change on to the repeats. Keep names out of it.
+
+**Behind the scenes**
+
+- Each teach now records which library movements were taught, for the variety check. Teaches from
+  before 0.8.0 use the flow as it is now.
+- Saving the flow editor keeps the ticks and notes made in Play while it was open.
+
 ## 0.7.0
 
 Blocks you save and reuse, movements in your own words, Paste from Notes, a step-by-step flow

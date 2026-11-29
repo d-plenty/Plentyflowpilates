@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { itemDuration, labelOf, layersOf, POSITIONS } from '../../engine';
 import { ownedLabel, ownedProps, owns } from '../../lib/props';
 import { keepAwake } from '../../lib/native';
-import { analyse, applySetup, getData, library, logTaught, setTick, studioOf, ticksToday, timingFor, useData } from '../../lib/store';
+import { addReview, analyse, applySetup, getData, library, logTaught, setTick, studioOf, ticksToday, timingFor, useData } from '../../lib/store';
+import { cueFor, playCue, wakeAudio } from '../../lib/cues';
 import { groupOf } from '../../lib/blocks';
-import { changeSlot } from '../../lib/calendar';
+import { changeSlot, nextPlanned, today as todayIso } from '../../lib/calendar';
 import type { ClassPlan, Item, Movement, Segment, Studio } from '../../lib/types';
 import { Frames, Icon, Sheet, SpringLine, Springs, fmtClock, springText, toast } from '../bits';
 import { nav, useNav } from '../nav';
@@ -88,7 +89,14 @@ function PlayScreen({ plan, studio }: { plan: ClassPlan; studio: Studio }) {
   const [left, setLeft] = useState(steps[0]?.dur || 0);
   const [running, setRunning] = useState(false);
   const [more, setMore] = useState(false);
+  const [review, setReview] = useState<null | { worked: string; change: string }>(null);
   const endsAt = useRef(0);
+  const wasLeft = useRef(left);
+  const where = nav.get().play;
+  // the room: from the class on the calendar it was started from, or the flow's class today
+  const today = nextPlanned(plan.id);
+  const room = where?.shiftId && where.slotId ? d.shifts.find((x) => x.id === where.shiftId)?.slots.find((k) => k.id === where.slotId)?.room
+    : today && today.shift.date === todayIso() ? today.slot.room : undefined;
   const startedAt = useRef(Date.now());
   const st = steps[at];
   const ticked = ticksToday(d.classes.find((c) => c.id === plan.id));
@@ -103,24 +111,51 @@ function PlayScreen({ plan, studio }: { plan: ClassPlan; studio: Studio }) {
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, at]);
-  const go = (to: number) => { if (to < 0 || to >= steps.length) return; setAt(to); setLeft(steps[to].dur); setMore(false); };
+  // the chime and buzz: at 30 seconds left, and when time's up
+  useEffect(() => {
+    const was = wasLeft.current;
+    wasLeft.current = left;
+    if (!running || !steps[at]) return;
+    const cue = cueFor(was, left, steps[at].dur);
+    if (cue) playCue(cue, { chime: d.settings.cueChime, buzz: d.settings.cueBuzz });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left]);
+  const go = (to: number) => { if (to < 0 || to >= steps.length) return; wasLeft.current = steps[to].dur; setAt(to); setLeft(steps[to].dur); setMore(false); };
   const finish = (taught: boolean) => {
     const mins = Math.max(1, Math.round((Date.now() - startedAt.current) / 60000));
     if (taught) {
-      const n = nav.get().play;
-      const where = n?.shiftId && n.slotId ? { shiftId: n.shiftId, slotId: n.slotId } : undefined;
-      logTaught(plan, studio, mins, where);
-      if (where) changeSlot(where.shiftId, where.slotId, (k) => { k.taughtAt = new Date().toISOString(); });
+      const slot = where?.shiftId && where.slotId ? { shiftId: where.shiftId, slotId: where.slotId } : undefined;
+      logTaught(plan, studio, mins, slot);
+      if (slot) changeSlot(slot.shiftId, slot.slotId, (k) => { k.taughtAt = new Date().toISOString(); });
       toast(`Logged as taught at ${studio.name}.`);
+      // a moment to note how it went, while it's fresh
+      setRunning(false);
+      setReview({ worked: '', change: '' });
+      return;
     }
     nav.stopPlay();
   };
+  const saveReview = () => { if (review) addReview(plan.id, { ...review, studioName: studio.id ? studio.name : undefined }); nav.stopPlay(); };
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); else if (e.key === ' ') { e.preventDefault(); setRunning((r) => !r); } else if (e.key === 'Escape') nav.stopPlay(); };
     document.addEventListener('keydown', k);
     return () => document.removeEventListener('keydown', k);
   });
 
+  if (review) return (
+    <div className={`play${d.settings.playDark ? '' : ' light'}`} role="dialog" aria-label="How did it go?">
+      <div className="mid" style={{ justifyContent: 'center', alignItems: 'stretch', maxWidth: 560, margin: '0 auto', width: '100%' }}>
+        <h1 style={{ textAlign: 'center' }}>How did it go?</h1>
+        <p className="pm" style={{ textAlign: 'center' }}>A note for next time you teach {plan.title}. It shows at the top of the flow.</p>
+        <label className="play-field"><span>What worked</span><textarea maxLength={600} value={review.worked} placeholder="e.g. The core block flowed well" onChange={(e) => setReview({ ...review, worked: e.target.value })} /></label>
+        <label className="play-field"><span>What to change</span><textarea maxLength={600} value={review.change} placeholder="e.g. Footwork ran long, drop a set" onChange={(e) => setReview({ ...review, change: e.target.value })} /></label>
+      </div>
+      <div className="row" style={{ gap: 12, paddingTop: 12 }}>
+        <button type="button" className="pbtn" style={{ padding: '0 18px' }} onClick={() => nav.stopPlay()}>Skip</button>
+        <button type="button" className="pbtn main" disabled={!review.worked.trim() && !review.change.trim()} onClick={saveReview}>Save</button>
+      </div>
+    </div>
+  );
   if (!st) return (
     <div className={`play${d.settings.playDark ? '' : ' light'}`}><div className="mid" style={{ justifyContent: 'center' }}><h1>Nothing to play yet</h1><p className="pm">Add some movements to this flow first.</p><button type="button" className="pbtn" style={{ padding: '0 24px' }} onClick={() => nav.stopPlay()}>Close</button></div></div>
   );
@@ -140,6 +175,7 @@ function PlayScreen({ plan, studio }: { plan: ClassPlan; studio: Studio }) {
           <div className="prog">{steps.map((s, i) => <span key={i} className={i === at ? 'now' : ticked.has(s.item.id) || i < at ? 'done' : ''} />)}</div></div>
         <span className="pm" style={{ width: 64, textAlign: 'right' }}>{fmtClock(remaining)} left</span>
       </div>
+      {room ? <div className="play-room"><b>The room</b> {room}</div> : null}
       <div className="mid">
         <div className="donut">
           <svg width="210" height="210" viewBox="0 0 210 210" role="img" aria-label={`${fmtClock(left)} left of ${fmtClock(st.dur)}`}>
@@ -172,7 +208,7 @@ function PlayScreen({ plan, studio }: { plan: ClassPlan; studio: Studio }) {
       </div>
       <div className="row" style={{ gap: 12, paddingTop: 12 }}>
         <button type="button" className="pbtn" aria-label="Previous movement" disabled={at === 0} onClick={() => go(at - 1)}><Icon name="prev" size={20} fill /></button>
-        <button type="button" className="pbtn main" onClick={() => setRunning(!running)}>{running ? 'Pause' : left === st.dur ? 'Start' : 'Resume'}</button>
+        <button type="button" className="pbtn main" onClick={() => { if (!running && d.settings.cueChime) wakeAudio(); setRunning(!running); }}>{running ? 'Pause' : left === st.dur ? 'Start' : 'Resume'}</button>
         {last ? <button type="button" className="pbtn" style={{ padding: '0 16px' }} onClick={() => { tick(at, true); finish(true); }}>Finish</button>
           : <button type="button" className="pbtn" aria-label="Next movement" onClick={() => { tick(at, true); go(at + 1); }}><Icon name="skip" size={20} fill /></button>}
       </div>

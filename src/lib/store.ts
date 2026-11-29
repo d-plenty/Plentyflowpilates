@@ -143,8 +143,13 @@ export const analyse = (plan: ClassPlan, studio: Studio) => { applySetup(studio.
 // ---- classes
 export function saveClass(plan: ClassPlan): void {
   countSave();
-  const next = { ...plan, updatedAt: nowIso() };
-  update((d) => { d.classes = d.classes.some((c) => c.id === plan.id) ? d.classes.map((c) => (c.id === plan.id ? next : c)) : [next, ...d.classes]; });
+  update((d) => {
+    const had = d.classes.find((c) => c.id === plan.id);
+    // ticks and reviews come from Play, not the editor: a draft opened earlier never wipes them
+    const next: ClassPlan = { ...plan, updatedAt: nowIso() };
+    if (had) { delete next.ticks; delete next.reviews; if (had.ticks) next.ticks = had.ticks; if (had.reviews) next.reviews = had.reviews; }
+    d.classes = had ? d.classes.map((c) => (c.id === plan.id ? next : c)) : [next, ...d.classes];
+  });
 }
 export const classOf = (id: string) => data.classes.find((c) => c.id === id);
 /** Ticks a movement off (or back on) in Play. Ticks belong to the day: on another day they start again. */
@@ -173,6 +178,8 @@ export function duplicateClass(id: string): ClassPlan | undefined {
   const copy: ClassPlan = { ...structuredClone(c), id: uid('c'), title: `${c.title} (copy)`, createdAt: nowIso(), updatedAt: nowIso() };
   delete copy.fav;
   delete copy.from;
+  delete copy.ticks;
+  delete copy.reviews;
   update((d) => { d.classes = [copy, ...d.classes]; });
   return copy;
 }
@@ -180,12 +187,28 @@ export function duplicateClass(id: string): ClassPlan | undefined {
 export function logTaught(plan: ClassPlan, studio: Studio, minutes: number, where?: { shiftId: string; slotId: string }, at = nowIso()): void {
   update((d) => {
     const already = where ? d.taught.find((t) => t.slotId === where.slotId) : undefined;
-    const entry = { id: already?.id || uid('t'), classId: plan.id, title: plan.title, at, ...(studio.id ? { studioId: studio.id } : {}), studioName: studio.name, minutes, ...(where || {}) };
+    const slugs = [...new Set(plan.segments.flatMap((g) => g.items).filter((i) => !i.pause && i.slug).map((i) => i.slug!))];
+    const entry = { id: already?.id || uid('t'), classId: plan.id, title: plan.title, at, ...(studio.id ? { studioId: studio.id } : {}), studioName: studio.name, minutes, ...(where || {}), slugs };
     d.taught = [entry, ...d.taught.filter((t) => t.id !== entry.id)].sort((a, b) => b.at.localeCompare(a.at));
   });
 }
 export function unlogTaught(slotId: string): void { update((d) => { d.taught = d.taught.filter((t) => t.slotId !== slotId); }); }
 export const lastTaught = (classId: string) => data.taught.find((t) => t.classId === classId);
+
+/** After teaching: what worked and what to change, kept on the flow for next time. */
+export function addReview(classId: string, r: { worked?: string; change?: string; studioName?: string }, at = nowIso()): void {
+  const worked = (r.worked || '').trim(); const change = (r.change || '').trim();
+  if (!worked && !change) return;
+  updateClassQuiet(classId, (c) => { c.reviews = [{ at, ...(worked ? { worked } : {}), ...(change ? { change } : {}), ...(r.studioName ? { studioName: r.studioName } : {}) }, ...(c.reviews || [])].slice(0, 12); });
+}
+/** Put the latest review away: it stays in the flow's list, but no longer shows at the top. */
+export function seeReviews(classId: string): void {
+  updateClassQuiet(classId, (c) => { c.reviews = (c.reviews || []).map((r) => ({ ...r, seen: true })); });
+}
+/** Change a saved flow outside the editor (reviews): saving the editor keeps these. */
+function updateClassQuiet(classId: string, fn: (c: ClassPlan) => void): void {
+  update((d) => { const c = d.classes.find((x) => x.id === classId); if (c) fn(c); });
+}
 
 export function saveStudio(s: Studio): void {
   countSave();

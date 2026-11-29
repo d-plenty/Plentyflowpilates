@@ -572,3 +572,14 @@ button.card { width: 100%; display: block; font: inherit; }
   .sidebar .brand :where(.wm-sub, .wm-slogan) { display: none; }
   .sidebar button { min-height: 40px; }
 }
+/* Play (0.8.0): the room line, and the after-class note */
+.play-room { margin: 8px auto 0; padding: 8px 14px; border-radius: 14px; background: var(--play-panel, rgba(255,255,255,.08)); font-size: calc(14px * var(--scale)); max-width: 640px; text-align: center; }
+.play-room b { color: var(--play-accent); margin-right: 6px; }
+.play-field { display: grid; gap: 6px; font-weight: 600; }
+.play-field textarea { min-height: 96px; border-radius: 14px; padding: 12px 14px; font: inherit; font-weight: 400; font-size: calc(16px * var(--scale)); background: var(--play-panel, rgba(255,255,255,.08)); color: inherit; border: 1px solid var(--play-line); }
+/* flow editor (0.8.0): last time's note, the room, and variety */
+.review-card { display: grid; gap: 6px; }
+.review-card p { margin: 0; line-height: 1.4; }
+.review-card .tag { margin-right: 6px; }
+.tag.ok { background: var(--accent-soft); color: var(--accent); }
+.lately-line { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; border-radius: 14px; padding: 10px 14px; background: var(--sun-soft); color: var(--ink); font: inherit; font-size: calc(14px * var(--scale)); min-height: 44px; }

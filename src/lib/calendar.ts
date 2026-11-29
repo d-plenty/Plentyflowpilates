@@ -62,10 +62,29 @@ export function repeatWeekly(s: Shift, until: string): number {
   const repeatId = s.repeatId || uid('r');
   const made: Shift[] = [];
   for (let date = addDays(s.date, 7), i = 0; date <= until && i < 104; date = addDays(date, 7), i++) {
-    made.push({ ...structuredClone(s), id: uid('sh'), date, repeatId, slots: s.slots.map((k) => ({ id: uid('k'), start: k.start, lengthMin: k.lengthMin, ...(k.classType ? { classType: k.classType } : {}) })), updatedAt: nowIso() });
+    made.push({ ...structuredClone(s), id: uid('sh'), date, repeatId, slots: s.slots.map((k) => ({ id: uid('k'), start: k.start, lengthMin: k.lengthMin, ...(k.classType ? { classType: k.classType } : {}), ...(k.room ? { room: k.room } : {}) })), updatedAt: nowIso() });
   }
   update((d) => { d.shifts = [...d.shifts.map((x) => (x.id === s.id ? { ...x, repeatId, updatedAt: nowIso() } : x)), ...made]; });
   return made.length;
+}
+/** The room note of one class, copied to the same class (same start time) in the weekly repeats after
+ *  it: the regulars come back each week. Blank clears it there too. Returns how many changed. */
+export function roomForRepeats(shiftId: string, slotId: string): number {
+  const s = shiftOf(shiftId);
+  const k = s?.slots.find((x) => x.id === slotId);
+  if (!s || !k || !s.repeatId) return 0;
+  let n = 0;
+  update((d) => {
+    d.shifts = d.shifts.map((x) => {
+      if (x.repeatId !== s.repeatId || x.date <= s.date) return x;
+      const at = x.slots.findIndex((y) => y.start === k.start);
+      if (at < 0 || (x.slots[at].room || '') === (k.room || '')) return x;
+      n++;
+      const slots = x.slots.map((y, j) => { if (j !== at) return y; const c = { ...y }; if (k.room) c.room = k.room; else delete c.room; return c; });
+      return { ...x, slots, updatedAt: nowIso() };
+    });
+  });
+  return n;
 }
 /** `which`: just this one, or this one and the repeats after it. */
 export function removeShift(id: string, which: 'one' | 'after' = 'one'): void {

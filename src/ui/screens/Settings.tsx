@@ -100,6 +100,8 @@ export function SettingsScreen() {
       <Group title="Teaching">
         <Row icon="screen" tone="orange" title="Keep the screen on in Play" right={<Switch on={s.keepAwake} onChange={(on) => edit({ keepAwake: on })} label="Keep the screen on in Play" />} />
         <Row icon="play" tone="orange" title="Play screen always dark" sub="Easier to read across the room" right={<Switch on={s.playDark} onChange={(on) => edit({ playDark: on })} label="Play screen always dark" />} />
+        <Row icon="bell" tone="orange" title="Chime in Play" sub="At 30 seconds left and when time's up. Plays over your music." right={<Switch on={s.cueChime} onChange={(on) => edit({ cueChime: on })} label="Chime in Play" />} />
+        <Row icon="bell" tone="orange" title="Buzz in Play" sub="The phone vibrates at 30 seconds left and when time's up" right={<Switch on={s.cueBuzz} onChange={(on) => edit({ cueBuzz: on })} label="Buzz in Play" />} />
         <Row icon="money" tone="green" title="Hours and pay" sub={s.timesheet.on ? `Pay on · ${s.timesheet.count === 'block' ? 'whole block' : 'class time'}` : 'Optional'} words="timesheet rate invoice" onClick={() => nav.go({ name: 'timesheet-setup' })} />
       </Group>
       <Group title="Calendar">
@@ -132,21 +134,16 @@ export function SettingsScreen() {
 
 // ---- What's new, as in Restock: offered once after an update, and kept here
 export const WHATS_NEW = {
-  version: '0.7.0',
-  about: 'Blocks you save and reuse, movements in your own words, Paste from Notes, a step-by-step flow builder, smarter search, and a proper iPad layout.',
+  version: '0.8.0',
+  about: 'A chime and buzz to keep time in Play, a class sheet to print, a nudge for variety, next week\'s version of a flow, notes about the room, and a note after class.',
   changes: [
-    'Blocks: save a run of movements as a block (Make block in a flow), keep them in Movements → Blocks, and drop one into any flow. In a flow a block is your own copy; Save changes back to the block updates it for next time.',
-    'Write a movement in your own words with Write one. Link it to a library movement for its picture, or leave it as written.',
-    'Springs in your shorthand, by your studio\'s own letters: RB is a red and a blue, and R/RB means red for beginners or red and blue for intermediate.',
-    'Springs show as coloured dots everywhere, one dot per spring, after the word Springs. Two options show as dots / dots.',
-    'Props for the whole flow: tap + Add on the Props bar, with how many to set out.',
-    'Tick movements off in Play. Ticks stay for that day and start fresh on another day.',
-    'Favourites in the add list, for movements and blocks.',
-    'Paste from Notes: Flows → Import → Paste from Notes reads a plan written in your notes app, parts, springs, reps, blocks and props. In a flow, Settings → Copy as text for Notes writes one back out.',
-    'Search understands related words (abs finds core, bum finds glutes), small typos and keywords, across movements, series, blocks and flows.',
-    'Build it step by step: a new flow walks you through what\'s in the class, filling each part, and putting it in order, then opens the full flow editor.',
-    'iPad: the sidebar in portrait too, lists beside the page they open, everything a step bigger, the opening drawn for the iPad, and calendar days that show their shifts.',
-    'Fixed: the flow editor\'s top bar running over Built for, buttons wrapping, a cut-off chip, and the add list on a phone turned sideways.',
+    'Play can chime and buzz at 30 seconds left and when time\'s up, so you can keep time while you watch the room. Switch each on or off in Settings → Teaching. The chime plays over your music.',
+    'Class sheet to print: one A4 page with parts, springs as dots, reps, blocks, props and the room. In a flow, Settings → Class sheet to print, then Print or Save to Files.',
+    'Variety: movements you\'ve taught at a studio in 3 of the last 4 weeks get a gentle tag, with fresh ones from the same section to swap in. Tap Ideas in the flow.',
+    'Make next week\'s version: a copy of the flow with each harder option swapped in, and what it was kept as the easier option. The name counts the weeks.',
+    'About the room: a note on a class in the calendar, like “two knees, one pregnancy”. It shows in Play, in the flow and on the class sheet, and weekly repeats carry it on.',
+    'How did it go? After Finish, note what worked and what to change. It shows at the top of the flow next time.',
+    'Fixed: the Reorder button ran off the side of the flow on a phone.',
   ],
 };
 export function WhatsNewScreen() {
@@ -461,7 +458,8 @@ export function GuideScreen() {
       <G t="Paste from Notes" go={[{ label: 'Flows', route: () => void nav.tab('classes') }]}><p className="m">Flows → Import → Paste from Notes. Headings that end in ":" become parts, "- [ ]" lines are movements, indented lines under them are variations, and a line of spring letters (R, B, RB, R/RB) sets the springs for the movements below it. "Block: name" … "End block" makes a block, and "Prop:" lists props for the whole flow. Check what was found, then Make the flow. In a flow, Settings → Copy as text for Notes goes the other way.</p></G>
       <G t="4. Save"><p className="m">Nothing is kept until you tap Save. Back asks before you leave changes behind. In a flow, the arrows undo and redo.</p></G>
       <G t="5. Your roster" go={[{ label: 'Calendar', route: () => void nav.tab('calendar') }, { label: 'Saved shifts', route: { name: 'templates' } }]}><p className="m">Add the shifts you work, or save one like "Saturday mornings" and add it in a tap. Plan a flow for each class, cancel or cover a class, and write notes after. Turn on reminders and the timesheet if you want them.</p></G>
-      <G t="6. Teach it"><p className="m">Tap Play. The app asks which studio you're at (or knows, from the calendar) and shows its springs. Tick each movement off as you go; ticks are kept for that day. Finishing marks it as taught.</p></G>
+      <G t="6. Teach it"><p className="m">Tap Play. The app asks which studio you're at (or knows, from the calendar) and shows its springs. Tick each movement off as you go; ticks are kept for that day. A chime and a buzz can tell you when 30 seconds are left and when time's up (Settings → Teaching). Finishing marks it as taught and asks how it went: your note shows at the top of the flow next time.</p></G>
+      <G t="Plan the weeks ahead" go={[{ label: 'Flows', route: () => void nav.tab('classes') }]}><p className="m">In a flow, Settings → Make next week's version copies it with each harder option swapped in. Ideas in a flow shows movements you've taught at that studio in 3 of the last 4 weeks, with fresh ones to swap in. Class sheet to print gives you one A4 page for the clipboard. On the calendar, About the room keeps a note for each class, like “two knees, one pregnancy”: it shows in Play and in the flow.</p></G>
       <G t="7. Your iPad too" go={[{ label: 'Sync your devices', route: { name: 'sync' } }]}><p className="m">Pair your iPhone and iPad once with a QR code. Open the app on both and tap Sync. Each keeps everything.</p></G>
       <G t="8. Keep a backup" go={[{ label: 'Backups', route: { name: 'backups' } }]}><p className="m">Backups are made on the device each day. Save one somewhere else now and then: the app reminds you.</p></G>
       <G t="Words"><p className="m"><b>Flow:</b> your plan for a class. <b>Movement:</b> one move. <b>Block:</b> a sequence of movements you save and reuse. <b>Part:</b> a stretch of the class, like warm-up or arms. <b>Section:</b> what a movement works, like core or legs and glutes; movements are sorted and coloured by it. <b>Layer:</b> something built on with the whole class. <b>Easier ▼ / harder ▲:</b> options for anyone who needs them. <b>Series:</b> a ready-made run of movements. <b>Shift:</b> a block of classes on one day at one studio.</p></G>

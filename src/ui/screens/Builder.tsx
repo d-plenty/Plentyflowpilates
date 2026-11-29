@@ -1,6 +1,6 @@
 // The flow editor: a flow's parts, its blocks and movements, the settings along the top, and the checks.
 // Also the movement screen inside a flow, the checks, the run sheet and the shared movement picker.
-import { Fragment, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { bySection, sectionsInOrder } from '../sections';
 import { CLASS_LEVELS, FINISHERS, FOCUSES, MUSCLES, SPINE, fitSprings, OPTION_KINDS, SEGMENT_ROLES, fillPhase, itemDuration, kindOf, labelOf, layersOf, levelRange, classLevel, sectionOf, tidySprings, timedLinesOf, variationsOf, writtenMovement } from '../../engine';
 import { parseSprings, springHint } from '../../lib/springs';
@@ -8,15 +8,18 @@ import { planToNotes } from '../../lib/notes';
 import { giveFile } from '../../lib/storage';
 import { sectionLabel } from '../sections';
 import { cleanSegments, slugify, uid } from '../../lib/clean';
-import { blockCount, propsTally, canRedo, canUndo, changeClass, classDirty, classKey, findItem, levelName, moveItem, nudge, openClass, planOf, redoClass, saveOpenClass, undoClass } from '../../lib/plan';
+import { blockCount, nextWeekOf, propsTally, canRedo, canUndo, changeClass, classDirty, classKey, findItem, levelName, moveItem, nudge, openClass, planOf, redoClass, saveOpenClass, undoClass } from '../../lib/plan';
 import { closeDraft, hasDraft, useDrafts } from '../../lib/drafts';
 import { blockOf, makeBlock, groupItems, groupOf, groupToBlock, insertBlock, moveGroup, nudgeGroup, removeGroup, renameGroup, runsOf, saveBlock, setFavBlock, settleItem, ungroup } from '../../lib/blocks';
 import { alsoSearching } from '../../lib/search';
 import { findBlocks, findMovements, findSeries, whyTag } from '../find';
-import { analyse, applySetup, changeStudio, classOf, duplicateClass, fittedLibrary, fittedPlan, library, removeClass, setFavMove, studioOf, timingFor, useData } from '../../lib/store';
+import { analyse, applySetup, changeStudio, classOf, duplicateClass, saveClass, fittedLibrary, fittedPlan, library, removeClass, seeReviews, setFavMove, studioOf, timingFor, useData } from '../../lib/store';
 import type { ClassPlan, Item, Movement, SavedBlock, Segment, Series, Studio } from '../../lib/types';
 import { Back, Chips, ClockInput, Empty, Field, Icon, Row, SaveButton, Screen, SectionHead, Sheet, SpringLine, Springs, Star, Stepper, Switch, Thumb, chooseAsk, confirmAsk, fmtClock, toast, useEditing } from '../bits';
 import { addDays, clock, nextPlanned, niceDate, planOnDate, plannedFor, studioName, today } from '../../lib/calendar';
+import { tooOften, type Lately } from '../../lib/variety';
+import { classSheet } from '../../lib/sheet';
+import { giveBytes } from '../../lib/storage';
 import { addStudio } from './Studios';
 import { BodyKey, BodyMap } from '../BodyMap';
 import { nav, viewState } from '../nav';
@@ -62,6 +65,7 @@ export function BuilderScreen({ id }: { id: string }) {
   applySetup(studio.setup);
   const owned = ownedProps(studio);
   const a = useMemo(() => (plan ? (analyse(plan, studio) as Analysis) : null), [plan, studio]);
+  const lately = useMemo(() => (plan ? tooOften(plan, studio.id, d, library()) : []), [plan, studio.id, d]);
   if (!plan || !a) return <Screen top={<><Back label="Flows" /><h1>Flow not found</h1></>}><Empty title="This flow is no longer here" /></Screen>;
   const isNew = !d.classes.some((c) => c.id === id);
   const tally = propsTally(plan);
@@ -82,6 +86,9 @@ export function BuilderScreen({ id }: { id: string }) {
   const over = Math.abs(totalMin - plan.lengthMin) > 3;
   const moves = blockCount(plan);
   const blocks = (plan.groups || []).length;
+  const latelySlugs = new Set(lately.map((x) => x.slug));
+  const review = (plan.reviews || []).find((r) => !r.seen);
+  const next = nextPlanned(plan.id);
 
   const suggest = (seg: Segment) => {
     const ct = studio.setup.classTypes.find((c) => c.id === plan.classType);
@@ -126,6 +133,7 @@ export function BuilderScreen({ id }: { id: string }) {
                 {reformer && (loads?.length || item.alt?.springs.length) ? <SpringLine loads={loads} alt={item.alt?.springs} studio={studio} /> : null}
                 {item.reps || mv?.reps ? <span className="m">{item.reps || mv?.reps}</span> : null}
                 {item.text && !mv ? <span className="tag">Written</span> : null}
+                {item.slug && latelySlugs.has(item.slug) ? <span className="tag sun">Taught a lot lately</span> : null}
                 {!mv && !item.text ? <span className="warn-text tiny">Not in your library any more</span> : null}
               </div></div>
             <span className="m" style={{ flex: 'none' }}>{fmtClock(itemDuration(item, mv || writtenFor(item, plan), tm) as number)}</span>
@@ -225,15 +233,20 @@ export function BuilderScreen({ id }: { id: string }) {
             {tally.length > 6 ? <span className="tag">+{tally.length - 6}</span> : null}
             <span className="link" style={{ marginLeft: 'auto' }}>+ Add</span>
           </button>
+          {review ? <div className="card review-card"><div className="row between"><b>Last time{review.studioName ? ` at ${review.studioName}` : ''}, {niceDate(review.at.slice(0, 10))}</b><button type="button" className="btn sm ghost" onClick={() => seeReviews(plan.id)}>Got it</button></div>
+            {review.worked ? <p><span className="tag ok">Worked</span> {review.worked}</p> : null}
+            {review.change ? <p><span className="tag warn">Change</span> {review.change}</p> : null}</div> : null}
+          {next?.slot.room ? <div className="card review-card"><b>The room, {niceDate(next.shift.date)} at {clock(next.slot.start)}</b><p>{next.slot.room}</p></div> : null}
+          {lately.length ? <button type="button" className="lately-line" onClick={() => nav.go({ name: 'analysis', id, at: 'variety' })}><Icon name="spark" size={16} /><span className="grow">{lately.length === 1 ? `${lately[0].name} has` : `${lately.length} movements have`} been taught a lot lately at {studio.name}</span><span className="link">Ideas</span></button> : null}
         </div>
-        <div className="row between" style={{ marginTop: 14, gap: 6 }}><span className="lab cut" style={{ padding: 0, flex: '1 1 auto' }}>{moves} movement{moves === 1 ? '' : 's'}{blocks ? ` · ${blocks} block${blocks === 1 ? '' : 's'}` : ''}</span>
-          {!picking && moves > 1 ? <span className="row" style={{ gap: 6 }}>
+        <div className="row between" style={{ marginTop: 14, gap: 6, flexWrap: 'wrap' }}><span className="lab cut" style={{ padding: 0, flex: '1 1 160px', minWidth: 0 }}>{moves} movement{moves === 1 ? '' : 's'}{blocks ? ` · ${blocks} block${blocks === 1 ? '' : 's'}` : ''}</span>
+          {!picking && moves > 1 ? <span className="row" style={{ gap: 6, flexShrink: 0, marginLeft: 'auto' }}>
             {!ordering ? <button type="button" className="btn sm" onClick={() => setPicking(new Set())}><Icon name="check" size={16} />Make block</button> : null}
             <button type="button" className={`btn sm${ordering ? ' p' : ''}`} aria-pressed={ordering} onClick={() => setOrdering(!ordering)}><Icon name={ordering ? 'check' : 'order'} size={16} />{ordering ? 'Done' : 'Reorder'}</button></span> : null}</div>
         {picking ? <p className="m">Tap the movements that go in the block. They're gathered where the first one is.</p> : null}
         <div className="two" style={{ marginTop: 10 }}>
           {ordering ? <ReorderBlocks plan={plan} change={change} /> : list}
-          <div className="stack wide-only"><ChecksCard a={a} /><SpringsCard a={a} studio={studio} plan={plan} /><MusclesCard a={a} /></div>
+          <div className="stack wide-only"><ChecksCard a={a} /><VarietyCard lately={lately} studio={studio} change={change} /><SpringsCard a={a} studio={studio} plan={plan} /><MusclesCard a={a} /></div>
         </div>
         <div style={{ height: 84 }} aria-hidden="true" />
         <button type="button" className="btn danger ghost wide" style={{ marginBottom: 90 }} onClick={() => void remove()}><Icon name="trash" size={16} />{isNew ? 'Throw this flow away' : 'Delete this flow'}</button>
@@ -272,7 +285,7 @@ import { POSITIONS } from '../../engine';
 import { addProp, ownedLabel, ownedProps, pickableProps, propLabel, resolveProp } from '../../lib/props';
 const POSITIONS_SAFE = POSITIONS as { id: string; label: string }[];
 export const studioLine = (s: Studio) => (s.hasReformers ? `${labelOf(BRAND_LIST(), s.brand)} · ${s.reformers} reformer${s.reformers === 1 ? '' : 's'}` : 'Mat space');
-import { BRANDS } from '../../engine';
+import { BRANDS, springFor } from '../../engine';
 const BRAND_LIST = () => Object.entries(BRANDS as Record<string, { label: string }>).map(([id, b]) => ({ id, label: b.label }));
 
 /** The flow as notes-app text, onto the clipboard (or as a .txt file where copying isn't allowed). */
@@ -282,6 +295,37 @@ async function copyAsNotes(plan: ClassPlan) {
   const text = planToNotes(plan, studio, (i) => moveName(i, i.slug ? lib[i.slug] : undefined));
   try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into Notes or a message.'); }
   catch { await giveFile(`${slugify(plan.title) || 'flow'}.txt`, text); }
+}
+
+/** The flow as one A4 page, to print or keep (the share sheet has Print and Save to Files). */
+async function printSheet(plan: ClassPlan) {
+  const studio = studioOf(plan.studioId);
+  const lib = library().map;
+  const tm = timingFor(plan);
+  const next = nextPlanned(plan.id);
+  const tally = propsTally(plan);
+  const bytes = classSheet({
+    plan, studioName: studio.id ? studio.name : '', levelName: levelName(plan.level),
+    when: next ? `${niceDate(next.shift.date)}, ${clock(next.slot.start)}` : undefined,
+    room: next?.slot.room,
+    props: tally.map((x) => `${x.count > 1 ? `${x.count} × ` : ''}${x.label}`).join(', ') || undefined,
+    colorOf: (l) => (springFor(studio.brand, l, studio.springOverrides) as { color: string }).color,
+    minutesOf: (seg) => Math.round(segSeconds(seg, tm) / 60),
+    rowOf: (item) => {
+      const mv = item.slug ? lib[item.slug] : undefined;
+      const reformer = plan.apparatus !== 'mat' && (mv ? mv.apparatus === 'reformer' : true);
+      const fit = (l?: string[]) => (l?.length && reformer ? (fitSprings(l, studio) as { loads: string[] }).loads : undefined);
+      const details = [
+        item.variation && !item.text ? item.variation : '',
+        ...(layersOf(mv, item) as { title: string }[]).map((l) => `+ ${l.title}`),
+        ...(item.options || []).map((o) => `${kindOf(o.kind) === 'progression' ? 'Harder' : 'Easier'}: ${o.title}`),
+        item.finisher ? `Finish: ${item.finisher}` : '',
+        item.note || '',
+      ].filter(Boolean);
+      return { name: moveName(item, mv), reps: item.reps || mv?.reps, loads: fit(loadsOf(item, mv)), alt: fit(item.alt?.springs), details, written: !!item.text && !mv };
+    },
+  });
+  await giveBytes(`${slugify(plan.title) || 'flow'}-class-sheet.pdf`, bytes, 'application/pdf');
 }
 
 function MoreSheet({ plan, change, onClose }: { plan: ClassPlan; change: (fn: (p: ClassPlan) => void, typing?: boolean) => void; onClose: () => void }) {
@@ -323,6 +367,15 @@ function MoreSheet({ plan, change, onClose }: { plan: ClassPlan; change: (fn: (p
         <Row title="Planned in parts" sub="Optional, but recommended: parts (warm-up, footwork…) help plan the class the way clients expect it." right={<Switch on={!plan.noPhases} onChange={(on) => void togglePhases(on)} label="Planned in parts" />} />
         {plan.apparatus !== 'mat' ? <Row icon="spark" title="Tidy springs" sub="Reorders movements inside each part so shared settings sit together" onClick={() => { change((p) => { p.segments = cleanSegments(tidySprings(fittedPlan(p, st), fittedLibrary(st))); }); toast('Springs tidied.', { label: 'Undo', run: () => undoClass(plan.id) }); onClose(); }} /> : null}
         <Row icon="list" title="Run sheet" sub="The whole flow on one page" onClick={() => { onClose(); nav.go({ name: 'sheet', id: plan.id }); }} />
+        <Row icon="list" title="Class sheet to print" sub="One A4 page: parts, springs as dots, reps, blocks and props" onClick={() => void printSheet(plan)} />
+        <Row icon="spark" title="Make next week's version" sub={isNew ? 'Save the flow first' : 'A copy with the harder options swapped in'} onClick={isNew ? undefined : async () => {
+          if (!(await savedFirst(plan.id, "Next week's version"))) return;
+          const lib = library().map;
+          const { plan: copy, swapped } = nextWeekOf(plan, (i) => moveName(i, i.slug ? lib[i.slug] : undefined));
+          if (!swapped && !(await confirmAsk("No harder options in this flow yet", "Tap a movement and add a ▲ Harder option, and next week's version swaps it in. Make a plain copy anyway?", 'Make the copy'))) return;
+          saveClass(copy); onClose(); closeDraft(classKey(plan.id)); nav.swap({ name: 'class', id: copy.id });
+          toast(swapped ? `Next week's version: ${swapped} movement${swapped === 1 ? '' : 's'} one step harder. What it was is kept as the easier option.` : "Next week's version made.");
+        }} />
         <Row icon="copy" title="Copy as text for Notes" sub="Parts, springs as letters, movements and variations" onClick={() => void copyAsNotes(plan)} />
         <Row icon="share" title="Share this flow" sub="QR code over Wi-Fi, or a file" onClick={async () => { if (!(await savedFirst(plan.id, 'Share'))) return; onClose(); nav.go({ name: 'share', classId: plan.id }); }} />
         <Row icon="copy" title="Duplicate" sub={isNew ? 'Save the flow first' : undefined} onClick={isNew ? undefined : async () => { if (!(await savedFirst(plan.id, 'Duplicate'))) return; const c = duplicateClass(plan.id); onClose(); if (c) { closeDraft(classKey(plan.id)); nav.swap({ name: 'class', id: c.id }); toast('Duplicated. This is the copy.'); } }} />
@@ -716,6 +769,28 @@ function ChecksCard({ a }: { a: Analysis }) {
     </div>
   );
 }
+/** Movements taught at this studio in 3 of the last 4 weeks, with fresh ones from the same section.
+ *  Swap puts the new one in its place (its own springs and reps); Undo puts it back. */
+function VarietyCard({ lately, studio, change }: { lately: Lately[]; studio: Studio; change: (fn: (p: ClassPlan) => void) => void }) {
+  if (!lately.length) return null;
+  const swap = (from: string, to: Movement) => {
+    change((p) => { for (const sg of p.segments) for (const i of sg.items) if (i.slug === from) { i.slug = to.slug; delete i.variation; delete i.load; delete i.alt; delete i.reps; delete i.options; delete i.layers; delete i.text; } });
+    toast(`Swapped in ${to.name}.`);
+  };
+  return (
+    <div className="card flush" id="variety" style={{ scrollMarginTop: 90 }}>
+      <div className="set"><b className="grow">Variety</b><span className="m">at {studio.name}</span></div>
+      {lately.map((x) => (
+        <div className="set" key={x.slug} style={{ display: 'block' }}>
+          <div><b>{x.name}</b> <span className="m">· taught {x.weeks} of the last 4 weeks</span></div>
+          {x.instead.length ? <div className="chips wrap" style={{ marginTop: 8 }}>{x.instead.map((m) => <button type="button" key={m.slug} className="chip" onClick={() => swap(x.slug, m)}>Swap for {m.name}</button>)}</div>
+            : <div className="m">Nothing else in its section that hasn't been taught lately.</div>}
+        </div>
+      ))}
+      <div className="set"><span className="m">Regulars like favourites too: this is just a nudge.</span></div>
+    </div>
+  );
+}
 function SpringsCard({ a, studio, plan }: { a: Analysis; studio: Studio; plan: ClassPlan }) {
   if (plan.apparatus === 'mat' || !a.hasReformer) return null;
   const stops = (a.springPlan as { pass: number; loads: string[]; changed: boolean; name: string }[]).filter((p) => p.pass === 1);
@@ -725,7 +800,7 @@ function SpringsCard({ a, studio, plan }: { a: Analysis; studio: Studio; plan: C
   return (
     <div className="card">
       <div className="row between"><b>Springs at {studio.name}</b><span className="tag acc">{a.springChanges} change{a.springChanges === 1 ? '' : 's'}{a.springBudget ? ` · limit ${a.springBudget}` : ''}</span></div>
-      <div className="stack-sm" style={{ marginTop: 10 }}>{groups.map((g, i) => <div className="row" key={i}><Springs loads={g.loads} studio={studio} /><span className="m">{i === 0 ? 'Start' : `Change ${i}`} · {g.n} block{g.n === 1 ? '' : 's'}</span></div>)}</div>
+      <div className="stack-sm" style={{ marginTop: 10 }}>{groups.map((g, i) => <div className="row" key={i}><Springs loads={g.loads} studio={studio} /><span className="m">{i === 0 ? 'Start' : `Change ${i}`} · {g.n} movement{g.n === 1 ? '' : 's'}</span></div>)}</div>
       {kit.length ? <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--line-2)' }}><div className="tiny" style={{ marginBottom: 6 }}>Set out</div><div className="chips">{kit.map((k) => <span key={k.id} className={`tag${k.have ? '' : ' warn'}`}>{k.label}{k.have ? '' : ' · not at this studio'}</span>)}</div></div> : null}
     </div>
   );
@@ -747,14 +822,18 @@ function MusclesCard({ a }: { a: Analysis }) {
   );
 }
 
-export function AnalysisScreen({ id }: { id: string }) {
+export function AnalysisScreen({ id, at }: { id: string; at?: 'variety' }) {
   const plan = useClass(id);
   const studio = studioOf(plan?.studioId);
   const a = useMemo(() => (plan ? (analyse(plan, studio) as Analysis) : null), [plan, studio]);
+  const d = useData();
+  const lately = useMemo(() => (plan ? tooOften(plan, studio.id, d, library()) : []), [plan, studio.id, d]);
+  // opened from "Ideas": bring the variety card into view
+  useEffect(() => { if (at === 'variety') requestAnimationFrame(() => document.getElementById('variety')?.scrollIntoView({ block: 'start' })); }, [at]);
   if (!plan || !a) return <Screen top={<><Back /><h1>Flow not found</h1></>}><Empty title="This flow is no longer here" /></Screen>;
   return (
     <Screen narrow top={<><Back label={plan.title} /><h1>Checks</h1><div className="m">{Math.round(a.totalSec / 60)} min planned for a {plan.lengthMin} min class · {a.movingPct}% of it moving</div></>}>
-      <ChecksCard a={a} /><SpringsCard a={a} studio={studio} plan={plan} /><MusclesCard a={a} />
+      <ChecksCard a={a} /><VarietyCard lately={lately} studio={studio} change={(fn) => changeClass(id, fn)} /><SpringsCard a={a} studio={studio} plan={plan} /><MusclesCard a={a} />
       <div className="card"><b>Where the time goes</b>
         <div className="stack-sm" style={{ marginTop: 10 }}>{(a.segments as { name: string; sec: number; role: string }[]).map((s, i) => <div className="row" key={i}><span className="dot" style={{ background: roleColor(s.role), boxShadow: 'none' }} /><span className="grow">{plan.noPhases ? 'All blocks' : s.name}</span><span className="m">{fmtClock(s.sec)}</span></div>)}
           <div className="row"><span className="dot" style={{ background: 'var(--input)', boxShadow: 'none' }} /><span className="grow">Changing springs, position and kit</span><span className="m">{fmtClock(a.transitionSec)}</span></div></div></div>
@@ -774,6 +853,7 @@ export function RunSheetScreen({ id }: { id: string }) {
   let n = 0;
   return (
     <Screen narrow top={<><Back label={plan.title} /><h1>Run sheet</h1><div className="m">{[plan.title, `${plan.lengthMin} min`, levelName(plan.level), studio.id ? studio.name : ''].filter(Boolean).join(' · ')}</div></>}>
+      <button type="button" className="btn" onClick={() => void printSheet(plan)}><Icon name="list" size={16} />Class sheet to print (A4)</button>
       {plan.segments.map((seg) => (
         <div className="stack-sm" key={seg.id}>
           {plan.noPhases ? null : <div className="row between" style={{ padding: '0 4px' }}><b>{seg.name}</b><span className="m">{fmtClock(segSeconds(seg, tm))}{seg.bothSides ? ' · both sides' : ''}</span></div>}

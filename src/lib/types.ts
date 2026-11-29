@@ -117,7 +117,11 @@ export interface ClassPlan {
   props?: { id: string; count: number }[];
   /** Movements ticked off in Play, on the day they were ticked. */
   ticks?: { day: string; ids: string[] };
+  /** After-class reviews, newest first (0.8.0): what worked and what to change next time. */
+  reviews?: Review[];
 }
+/** A note after teaching a flow. `seen` once the teacher has put it away in the flow editor. */
+export interface Review { at: string; worked?: string; change?: string; studioName?: string; seen?: boolean }
 
 export interface Studio {
   id: string;
@@ -170,7 +174,7 @@ export interface Setup {
   sectionMap: Record<string, string>;
 }
 
-export interface Taught { id: string; classId: string; title: string; at: string; studioId?: string; studioName?: string; minutes: number; shiftId?: string; slotId?: string }
+export interface Taught { id: string; classId: string; title: string; at: string; studioId?: string; studioName?: string; minutes: number; shiftId?: string; slotId?: string; /** The library movements taught (0.8.0), for variety across weeks. */ slugs?: string[] }
 
 /** One class inside a shift on the calendar. */
 export interface Slot {
@@ -186,6 +190,8 @@ export interface Slot {
   cover?: string;
   /** Notes after the class, for next time. */
   note?: string;
+  /** About the room for this class (0.8.0): "two knees, one pregnancy". Never about one person by name. */
+  room?: string;
   /** Marked as taught. */
   taughtAt?: string;
 }
@@ -233,6 +239,9 @@ export interface Settings {
   trueBlack: boolean;
   playDark: boolean;
   keepAwake: boolean;
+  /** Play's timer cues (0.8.0): a soft chime and a buzz at 30 seconds left and when time's up. */
+  cueChime: boolean;
+  cueBuzz: boolean;
   textSize: 'normal' | 'large' | 'larger';
   /** Accessibility, as in Restock. */
   a11y: { bold: boolean; contrast: boolean; spacing: boolean; links: boolean; big: boolean; motion: boolean; slowMessages: boolean };

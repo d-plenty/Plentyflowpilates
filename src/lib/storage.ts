@@ -5,7 +5,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 
-const native = () => Capacitor.isNativePlatform();
+export const native = () => Capacitor.isNativePlatform();
 const DATA = 'plentyflow/data.json';
 const PREV = 'plentyflow/data.previous.json';
 export const BACKUP_DIR = 'Plenty Flow backups';
@@ -63,6 +63,22 @@ export async function deleteBackup(name: string): Promise<void> {
 }
 
 /** Hands a file to the person: the share sheet on an iPhone (Save to Files, AirDrop, Mail), a download in a browser. */
+/** A file that isn't text (the class sheet PDF): on iPhone the share sheet, with Print and Save to Files. */
+export async function giveBytes(name: string, bytes: Uint8Array, type: string): Promise<void> {
+  if (native()) {
+    const { Share } = await import('@capacitor/share');
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const w = await Filesystem.writeFile({ path: `share/${name}`, directory: Directory.Cache, data: btoa(bin), recursive: true });
+    await Share.share({ title: name, files: [w.uri] });
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
 export async function giveFile(name: string, text: string): Promise<void> {
   if (native()) {
     const { Share } = await import('@capacitor/share');

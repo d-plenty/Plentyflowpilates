@@ -2,7 +2,7 @@
 // first, so a damaged or hand-edited file can't put nonsense into what the app keeps.
 import { upgradeProps } from './props';
 import { BUILTIN, CORE_LEVELS, CATEGORIES, HEADREST, PATTERNS, PLANES, POSE_IDS, POSITIONS, PREGNANCY, ROLES as ROLES_OF_MOVEMENT, SPINE, STRAPS, BRANDS, DEFAULT_CLASS_TYPES, DEFAULT_FOCUSES, DEFAULT_LENGTHS, DEFAULT_LEVELS, DEFAULT_TARGETS, DEFAULT_TIMING_ROWS, LOAD_LEVELS, SEGMENT_ROLES, isBuiltinTiming, timingFromRows, timingRowsOf, withCoreLevels } from '../engine';
-import type { ClassPlan, ClassType, Data, FlowGroup, Item, Movement, Named, SavedBlock, Segment, Series, Settings, Setup, Shift, ShiftTemplate, Slot, Studio, Taught, TimingRow } from './types';
+import type { ClassPlan, ClassType, Data, FlowGroup, Item, Movement, Named, Review, SavedBlock, Segment, Series, Settings, Setup, Shift, ShiftTemplate, Slot, Studio, Taught, TimingRow } from './types';
 
 export const uid = (prefix = '') => prefix + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 export const nowIso = () => new Date().toISOString();
@@ -115,6 +115,7 @@ export function cleanPlan(input: unknown, keepId = false): ClassPlan {
     ...groupsOf(f.groups, segments),
     ...(Array.isArray(f.props) && f.props.length ? { props: cleanFlowProps(f.props) } : {}),
     ...ticksOf(f.ticks),
+    ...reviewsOf(f.reviews),
   };
 }
 /** A flow's blocks: only ones some movement is in, and movements only in blocks that exist. */
@@ -130,6 +131,18 @@ function cleanFlowProps(v: unknown): { id: string; count: number }[] {
   const out: { id: string; count: number }[] = [];
   for (const x of list<Record<string, unknown>>(v, 20)) if (x && ID.test(String(x.id || '')) && !out.some((o) => o.id === x.id)) out.push({ id: String(x.id), count: Math.round(num(x.count, 1, 99, 1)) });
   return out;
+}
+/** After-class reviews: newest first, up to 12, each with something written. */
+function reviewsOf(v: unknown): { reviews?: Review[] } {
+  if (!Array.isArray(v)) return {};
+  const out: Review[] = list<Record<string, unknown>>(v, 50).filter((r) => r && typeof r === 'object' && /^\d{4}-\d\d-\d\d/.test(str(r.at, 30))).map((r) => ({
+    at: str(r.at, 30),
+    ...(str(r.worked, 600) ? { worked: str(r.worked, 600) } : {}),
+    ...(str(r.change, 600) ? { change: str(r.change, 600) } : {}),
+    ...(str(r.studioName, 60) ? { studioName: str(r.studioName, 60) } : {}),
+    ...(r.seen ? { seen: true } : {}),
+  })).filter((r) => r.worked || r.change).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12);
+  return out.length ? { reviews: out } : {};
 }
 function ticksOf(v: unknown): { ticks?: { day: string; ids: string[] } } {
   const t = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
@@ -375,7 +388,7 @@ function cleanWelcome(input: unknown): Settings['welcome'] {
 }
 export const ACCENTS = ['blue', 'sunset', 'teal', 'plum', 'berry', 'olive', 'charcoal', 'own'] as const;
 export function defaultSettings(): Settings {
-  return { theme: 'auto', accent: 'blue', holidays: true, opening: true, welcome: { daily: true, lines: [...WELCOME_LINES], pick: '' }, appIcon: '', trueBlack: true, playDark: true, keepAwake: true, textSize: 'normal', a11y: { bold: false, contrast: false, spacing: false, links: false, big: false, motion: false, slowMessages: false }, autoBackup: true, keepBackups: 5, welcomed: false, deviceName: '', savesSinceCopy: 0,
+  return { theme: 'auto', accent: 'blue', holidays: true, opening: true, welcome: { daily: true, lines: [...WELCOME_LINES], pick: '' }, appIcon: '', trueBlack: true, playDark: true, keepAwake: true, cueChime: false, cueBuzz: true, textSize: 'normal', a11y: { bold: false, contrast: false, spacing: false, links: false, big: false, motion: false, slowMessages: false }, autoBackup: true, keepBackups: 5, welcomed: false, deviceName: '', savesSinceCopy: 0,
     timesheet: { on: false, asked: false, count: 'class', rates: {} }, reminders: { shift: true, before: 60, nightBefore: true, nightAt: '19:00' }, keepMonths: 12, phoneCalendar: false, seenVersion: '' };
 }
 export function cleanSettings(input: unknown): Settings {
@@ -393,6 +406,8 @@ export function cleanSettings(input: unknown): Settings {
     trueBlack: s.trueBlack === undefined ? true : !!s.trueBlack,
     playDark: s.playDark === undefined ? d.playDark : !!s.playDark,
     keepAwake: s.keepAwake === undefined ? d.keepAwake : !!s.keepAwake,
+    cueChime: s.cueChime === undefined ? d.cueChime : !!s.cueChime,
+    cueBuzz: s.cueBuzz === undefined ? d.cueBuzz : !!s.cueBuzz,
     textSize: (['normal', 'large', 'larger'] as const).find((x) => x === s.textSize) || d.textSize,
     a11y: Object.fromEntries(Object.keys(d.a11y).map((k) => [k, !!((s.a11y || {}) as Record<string, unknown>)[k]])) as Settings['a11y'],
     ...(ID.test(String(s.usualStudio || '')) ? { usualStudio: String(s.usualStudio) } : {}),
@@ -435,6 +450,7 @@ function cleanSlot(v: Record<string, unknown>): Slot | null {
     ...(v.cancelled ? { cancelled: true } : {}),
     ...(str(v.cover, 60) ? { cover: str(v.cover, 60) } : {}),
     ...(str(v.note, 1000) ? { note: str(v.note, 1000) } : {}),
+    ...(str(v.room, 300) ? { room: str(v.room, 300) } : {}),
     ...(str(v.taughtAt, 30) ? { taughtAt: str(v.taughtAt, 30) } : {}),
   };
 }
@@ -476,6 +492,7 @@ export function cleanTaught(v: unknown): Taught[] {
     ...(ID.test(String(t.studioId || '')) ? { studioId: String(t.studioId) } : {}), ...(str(t.studioName, 60) ? { studioName: str(t.studioName, 60) } : {}),
     minutes: Math.round(num(t.minutes, 0, 600, 0)),
     ...(ID.test(String(t.shiftId || '')) ? { shiftId: String(t.shiftId) } : {}), ...(ID.test(String(t.slotId || '')) ? { slotId: String(t.slotId) } : {}),
+    ...(Array.isArray(t.slugs) ? { slugs: [...new Set(list<unknown>(t.slugs, 300).map((x) => str(x, 80)).filter(Boolean))] } : {}),
   }));
 }
 

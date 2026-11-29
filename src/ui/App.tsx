@@ -60,7 +60,7 @@ function screenFor(tab: Tab, r?: Route) {
     case 'build': return <WizardScreen id={id} start={r.at === 'order' ? 'order' : undefined} />;
     case 'notes': return <NotesImportScreen />;
     case 'block': return <BlockScreen id={id} itemId={String(r.item)} />;
-    case 'analysis': return <AnalysisScreen id={id} />;
+    case 'analysis': return <AnalysisScreen id={id} at={r.at === 'variety' ? 'variety' : undefined} />;
     case 'sheet': return <RunSheetScreen id={id} />;
     case 'movement': return <MovementScreen slug={id} />;
     case 'movement-edit': return <MovementEditScreen slug={id || undefined} />;
